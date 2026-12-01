@@ -16,6 +16,7 @@ Repositorio índice del reto de automatización (nivel inicial): documentación,
 3. [Planeación y especificaciones](docs/03-planeacion.md)
 4. [Resumen de los videos](docs/04-resumen-videos.md)
 5. [Retroalimentación](docs/05-retroalimentacion.md)
+6. [Análisis de ROI](docs/06-roi.md)
 
 Guía de ambiente: [Corretto 21, Git, IntelliJ y Gradle 9.3.1](docs/setup-ambiente.md).
 
@@ -40,4 +41,4 @@ MAYOR.MENOR.FIX Título: breve descripción
 * cambio
 ```
 
-Historial en [CHANGELOG.md](CHANGELOG.md).
+Historial en [CHANGELOG.md](CHANGELOG.md). Para publicar los tags: [`scripts/crear-tags.sh`](scripts/crear-tags.sh).

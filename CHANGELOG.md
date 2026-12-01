@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.0] Retroalimentación
+- Resultados frente al reto, problemas resueltos, pendientes y mejoras.
+- Script para publicar los tags de versión de los tres repositorios.
+
 ## [0.4.0] Videos y ROI
 - Resumen de los tres videos de seguimiento y lecciones aplicadas.
 - Análisis de ROI de las suites web y API.
