@@ -1,0 +1,91 @@
+name: Full regression (Web + API)
+
+# Pipeline orquestador: ejecuta en un solo flujo las pruebas web (Serenity Screenplay)
+# y de API (Karate) de los dos repositorios independientes del reto.
+# Si los repositorios son privados, crear el secreto REPOS_TOKEN (PAT fine-grained
+# con permiso Contents: Read sobre ambos repositorios).
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 11 * * 1-5'
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Web - Serenity Screenplay (SauceDemo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: sebasmd-projects/choucair-web-screenplay
+          token: ${{ secrets.REPOS_TOKEN || github.token }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Ejecutar pruebas web
+        run: ./gradlew clean test aggregate --no-daemon -Dheadless.mode=true
+
+      - name: Publicar reporte Serenity
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serenity-report
+          path: target/site/serenity
+          if-no-files-found: warn
+
+  api:
+    name: API - Karate (Restful-Booker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: sebasmd-projects/choucair-api-karate
+          token: ${{ secrets.REPOS_TOKEN || github.token }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Ejecutar pruebas API
+        run: ./gradlew clean test --no-daemon
+
+      - name: Publicar reporte Karate
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: karate-report
+          path: build/karate-reports
+          if-no-files-found: warn
+
+  summary:
+    name: Resumen
+    if: always()
+    needs: [web, api]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resumen de la regresión
+        run: |
+          {
+            echo "## Regresión completa"
+            echo ""
+            echo "| Suite | Resultado |"
+            echo "|---|---|"
+            echo "| Web (Serenity Screenplay) | ${{ needs.web.result }} |"
+            echo "| API (Karate) | ${{ needs.api.result }} |"
+            echo ""
+            echo "Reportes disponibles como artefactos: serenity-report y karate-report."
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "${{ needs.web.result }}" = "success" && test "${{ needs.api.result }}" = "success"
