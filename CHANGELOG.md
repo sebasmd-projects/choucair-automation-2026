@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.0] Videos y ROI
+- Resumen de los tres videos de seguimiento y lecciones aplicadas.
+- Análisis de ROI de las suites web y API.
+- Pipeline orquestador parametrizado (tags, ambiente) con información del ambiente.
+
 ## [0.3.0] Pipeline orquestador
 - Workflow de GitHub Actions que ejecuta las suites web y API de ambos repositorios y publica sus reportes.
 

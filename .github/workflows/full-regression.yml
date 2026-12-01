@@ -7,6 +7,20 @@ name: Full regression (Web + API)
 
 on:
   workflow_dispatch:
+    inputs:
+      web_tags:
+        description: 'Tags Cucumber para web (vacío = todas). Ej: @smoke'
+        type: string
+        default: ''
+      api_tags:
+        description: 'Tags Karate para API (vacío = todas). Ej: @smoke'
+        type: string
+        default: ''
+      environment:
+        description: 'Ambiente de la API'
+        type: choice
+        options: [dev, qa]
+        default: dev
   schedule:
     - cron: '17 11 * * 1-5'
 
@@ -31,8 +45,20 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Información del ambiente
+        run: |
+          java -version
+          ./gradlew --version --no-daemon
+          uname -a
+          google-chrome --version
+
       - name: Ejecutar pruebas web
-        run: ./gradlew clean test aggregate --no-daemon -Dheadless.mode=true
+        env:
+          TAGS: ${{ inputs.web_tags }}
+        run: |
+          ARGS=""
+          if [ -n "$TAGS" ]; then ARGS="-Dcucumber.filter.tags=$TAGS"; fi
+          ./gradlew clean test aggregate --no-daemon -Dheadless.mode=true ${ARGS:+"$ARGS"}
 
       - name: Publicar reporte Serenity
         if: always()
@@ -59,8 +85,20 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Información del ambiente
+        run: |
+          java -version
+          ./gradlew --version --no-daemon
+          uname -a
+
       - name: Ejecutar pruebas API
-        run: ./gradlew clean test --no-daemon
+        env:
+          TAGS: ${{ inputs.api_tags }}
+          KARATE_ENV: ${{ inputs.environment || 'dev' }}
+        run: |
+          ARGS=""
+          if [ -n "$TAGS" ]; then ARGS="-Dkarate.options=--tags $TAGS"; fi
+          ./gradlew clean test --no-daemon -Dkarate.env="$KARATE_ENV" ${ARGS:+"$ARGS"}
 
       - name: Publicar reporte Karate
         if: always()
