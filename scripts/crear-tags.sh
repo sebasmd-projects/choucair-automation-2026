@@ -8,7 +8,7 @@ git tag -a v0.1.0 5d920dce08a73d380d027afbca6c953cfacedc14 -m "0.1.0 Planeación
 git tag -a v0.2.0 6e339276bd46dc72605a49d2bc23c5e85c82261c -m "0.2.0 Ambiente: guía Corretto 21, Git, IntelliJ y Gradle 9.3.1" 2>/dev/null || true
 git tag -a v0.3.0 f9fcb5914957117f7d996d2bb153d10695010afb -m "0.3.0 Pipeline orquestador: ejecuta web y API desde GitHub Actions" 2>/dev/null || true
 git tag -a v0.4.0 9b3288b07efc0e419c8489ba31ac69d33faac981 -m "0.4.0 Videos y ROI: resumen de seguimiento y análisis de retorno" 2>/dev/null || true
-git tag -a v1.0.0 origin/claude/sharp-pascal-9cx1i8 -m "1.0.0 Retroalimentación: resultados, evidencias y lecciones" 2>/dev/null || true
+git tag -a v1.0.0 614f4daaefa32481d1954e3911fc952eb0744158 -m "1.0.0 Retroalimentación: resultados, evidencias y lecciones" 2>/dev/null || true
 git push origin --tags && cd ..
 
 cd "choucair-web-screenplay" && git fetch origin --quiet

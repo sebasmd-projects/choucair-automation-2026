@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.1] Rama principal
+- El trabajo se publica en la rama `main`.
+- El script de tags referencia commits por hash, sin depender de nombres de rama.
+
 ## [1.0.0] Retroalimentación
 - Resultados frente al reto, problemas resueltos, pendientes y mejoras.
 - Script para publicar los tags de versión de los tres repositorios.
