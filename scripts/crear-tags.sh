@@ -9,6 +9,7 @@ git tag -a v0.2.0 6e339276bd46dc72605a49d2bc23c5e85c82261c -m "0.2.0 Ambiente: g
 git tag -a v0.3.0 f9fcb5914957117f7d996d2bb153d10695010afb -m "0.3.0 Pipeline orquestador: ejecuta web y API desde GitHub Actions" 2>/dev/null || true
 git tag -a v0.4.0 9b3288b07efc0e419c8489ba31ac69d33faac981 -m "0.4.0 Videos y ROI: resumen de seguimiento y análisis de retorno" 2>/dev/null || true
 git tag -a v1.0.0 614f4daaefa32481d1954e3911fc952eb0744158 -m "1.0.0 Retroalimentación: resultados, evidencias y lecciones" 2>/dev/null || true
+git tag -a v1.0.1 453e703e003d2290e7d035183214f3db18f92b76 -m "1.0.1 Rama principal: publicación en main y tags por hash" 2>/dev/null || true
 git push origin --tags && cd ..
 
 cd "choucair-web-screenplay" && git fetch origin --quiet
@@ -19,6 +20,7 @@ git tag -a v0.4.0 a48d425e1036ddc22b67469a379055fb1c0d69a4 -m "0.4.0 Carrito: ag
 git tag -a v0.5.0 f9f9595594cdfc9d1d9214f85cdde31bc5ac1736 -m "0.5.0 Integración continua: workflow de GitHub Actions" 2>/dev/null || true
 git tag -a v1.0.0 ebefe940455d3c3442549b49a7e8f0dff8cc9013 -m "1.0.0 Entrega: README, configuraciones IntelliJ y evidencias" 2>/dev/null || true
 git tag -a v1.1.0 39105c128f330083013bd16ad5ba365b0dd7e818 -m "1.1.0 Buenas prácticas: precondiciones, dependencias y pipeline parametrizado" 2>/dev/null || true
+git tag -a v1.2.0 4c3d6e2e287cfab66c520d357326ae8f83216a45 -m "1.2.0 Inicio rápido: clonar, abrir en IntelliJ y ejecutar" 2>/dev/null || true
 git push origin --tags && cd ..
 
 cd "choucair-api-karate" && git fetch origin --quiet
@@ -30,4 +32,5 @@ git tag -a v0.5.0 ae8aaf73e12267f84ad1680e619f2c2ff6832031 -m "0.5.0 Integracion
 git tag -a v1.0.0 1bbb3f0a1002041333a60a5529da91b2206ae134 -m "1.0.0 Entrega" 2>/dev/null || true
 git tag -a v1.0.1 371a06e6406fa93cf9bd75b7078b005ce2ee4c50 -m "1.0.1 CI" 2>/dev/null || true
 git tag -a v1.1.0 f1165cf4ad8455119349c7e557da4f74e5499c8e -m "1.1.0" 2>/dev/null || true
+git tag -a v1.2.0 1e9b35722c6c73cad87e1ec67cab5082a20d3060 -m "1.2.0" 2>/dev/null || true
 git push origin --tags && cd ..

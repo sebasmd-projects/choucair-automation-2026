@@ -9,6 +9,20 @@ Repositorio índice del reto de automatización (nivel inicial): documentación,
 | [choucair-web-screenplay](https://github.com/sebasmd-projects/choucair-web-screenplay) | Automatización web sobre [SauceDemo](https://www.saucedemo.com) | Serenity BDD 5 · Screenplay · Cucumber · Gradle 9.3.1 |
 | [choucair-api-karate](https://github.com/sebasmd-projects/choucair-api-karate) | Automatización de APIs sobre [Restful-Booker](https://restful-booker.herokuapp.com) | Karate 1.5 · JUnit 5 · Gradle 9.3.1 |
 
+## Inicio rápido (3 pasos)
+
+Requisitos: Git, IntelliJ IDEA y Google Chrome (solo para web). El JDK Amazon Corretto 21 lo descarga Gradle automáticamente si no está instalado.
+
+1. **Clonar**
+   ```bash
+   git clone https://github.com/sebasmd-projects/choucair-web-screenplay.git
+   ```
+   ```bash
+   git clone https://github.com/sebasmd-projects/choucair-api-karate.git
+   ```
+2. **Abrir en IntelliJ**: *File → Open* → carpeta del repo → *Trust Project* y esperar la sincronización de Gradle.
+3. **Ejecutar**: en el desplegable de configuraciones (arriba a la derecha) elegir **▶ Ejecutar todas las pruebas** y pulsar *Run*. Al terminar, la consola muestra el enlace `file:///…` al reporte (Serenity o Karate).
+
 ## Documentación
 
 1. [Resumen de la documentación](docs/01-resumen.md)

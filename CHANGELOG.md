@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.1.0] Inicio rápido
+- Guía de 3 pasos: clonar, abrir en IntelliJ y ejecutar.
+- Script de tags actualizado con las versiones 1.2.0 de web y API.
+
 ## [1.0.1] Rama principal
 - El trabajo se publica en la rama `main`.
 - El script de tags referencia commits por hash, sin depender de nombres de rama.
