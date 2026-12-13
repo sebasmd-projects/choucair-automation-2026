@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.1] Robustez del start
+- `start.sh` y `start.ps1` fuerzan un locale UTF-8 en Linux y macOS cuando el sistema usa POSIX/C; antes Gradle fallaba al borrar reportes con tildes en el nombre.
+- `start.sh` cuenta bien los escenarios fallidos de la web: el atributo `errors` del XML de Serenity no se leía y una suite fallida podía mostrar "0 fallidos".
+- `scripts/crear-tags.sh` crea los tags `vX.Y.Z` a partir de los commits de `main` de los tres repos (sin hashes fijos) y respeta los existentes.
+
 ## [1.3.0] Plug and play
 - `start.sh`, `start.ps1` y `start.bat` en la raíz: clonan o actualizan los repos web y API como carpetas hermanas y ejecutan ambas suites con un solo comando.
 - Java portable: reutiliza JAVA_HOME o el del PATH solo si es Amazon Corretto 21 (los toolchains de los repos exigen vendor Amazon) y, si no, descarga Amazon Corretto 21 a `~/.choucair/jdk` sin administrador.

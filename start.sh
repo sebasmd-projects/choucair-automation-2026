@@ -3,12 +3,18 @@
 # Clona/actualiza los repos web y API, resuelve Java (solo Amazon Corretto 21; lo descarga si falta)
 # y ejecuta ambas suites. Compatible con bash 3.2 (macOS). Requisito: solo Git.
 
-VERSION="1.3.0"
+VERSION="1.3.1"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKDIR="$(dirname "$ROOT")"
 WEB_REPO="choucair-web-screenplay"
 API_REPO="choucair-api-karate"
 DEFAULT_OWNER="sebasmd-projects"
+
+# Locale UTF-8: con un locale POSIX/C, Gradle falla al borrar reportes con tildes en el nombre.
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+  *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) ;;
+  *) if [ "$(uname -s)" = "Darwin" ]; then export LC_ALL=en_US.UTF-8; else export LC_ALL=C.UTF-8; fi ;;
+esac
 
 TAGS=""; WEB_TAGS=""; API_TAGS=""; HEADLESS=0; ENVIRONMENT="dev"
 ONLY_WEB=0; ONLY_API=0; OWNER=""; NO_OPEN=0
@@ -191,7 +197,7 @@ sum_attr() { # $1 atributo, resto archivos xml
   local attr="$1" total=0 n f
   shift
   for f in "$@"; do
-    n="$(sed -n "s/.*<testsuite [^>]*[ ]$attr=\"\([0-9]*\)\".*/\1/p" "$f" | head -n 1)"
+    n="$(sed -n "s/.*<testsuite[^>]* $attr=\"\([0-9]*\)\".*/\1/p" "$f" | head -n 1)"
     [ -n "$n" ] && total=$((total + n))
   done
   echo "$total"

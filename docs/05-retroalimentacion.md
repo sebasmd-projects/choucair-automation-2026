@@ -37,7 +37,7 @@
 1. **Hacer públicos** `choucair-web-screenplay` y `choucair-api-karate` (*Settings → Danger Zone → Change visibility*) y confirmar *Settings → Actions → Allow all actions*.
 2. Volver a ejecutar los workflows (*Actions → CI → Run workflow*) y el orquestador *Full regression (Web + API)* de este repo; descargar los artefactos `serenity-report` y `karate-report` como evidencia.
 3. Borrar la rama de diagnóstico `diag-actions` de `choucair-api-karate`.
-4. Publicar los tags ejecutando `scripts/crear-tags.sh` desde la carpeta que contiene los tres clones.
+4. Publicar los tags ejecutando `./scripts/crear-tags.sh` desde la raíz de este repositorio (con los repos web y API clonados como carpetas hermanas, como los deja `./start.sh`).
 5. Diligenciar el plan de formación (Excel) con fechas y cumplimiento.
 
 ## 5.5 Mejoras propuestas (siguiente iteración)

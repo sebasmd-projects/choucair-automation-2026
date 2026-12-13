@@ -20,7 +20,7 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
-$Version = '1.3.0'
+$Version = '1.3.1'
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $WorkDir = Split-Path -Parent $Root
 $WebRepo = 'choucair-web-screenplay'
@@ -113,6 +113,16 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 $onWindows = $true; $onMac = $false; $onLinux = $false
 if (Get-Variable -Name IsWindows -ErrorAction SilentlyContinue) {
     $onWindows = [bool]$IsWindows; $onMac = [bool]$IsMacOS; $onLinux = [bool]$IsLinux
+}
+
+# Locale UTF-8 (Linux/macOS): con un locale POSIX/C, Gradle falla al borrar reportes con tildes.
+if (-not $onWindows) {
+    $loc = $env:LC_ALL
+    if (-not $loc) { $loc = $env:LC_CTYPE }
+    if (-not $loc) { $loc = $env:LANG }
+    if ("$loc" -notmatch '(?i)utf-?8') {
+        if ($IsMacOS) { $env:LC_ALL = 'en_US.UTF-8' } else { $env:LC_ALL = 'C.UTF-8' }
+    }
 }
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { Write-Verbose 'TLS 1.2 no configurable' }
 
