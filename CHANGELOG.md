@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.0] Pipeline manual
+- Orquestador `full-regression.yml` solo con `workflow_dispatch` (se elimina el cron) y nuevo parámetro `owner` para apuntar a los repos web y API del dueño del fork.
+- Token `REPOS_TOKEN` opcional (por defecto `github.token`, suficiente para repos públicos) y argumentos de Gradle como arreglos de bash.
+- README: sección "Ejecutar el pipeline en GitHub (fork)" y ajustes de docs que mencionaban ejecución en push o diaria.
+
 ## [1.1.0] Inicio rápido
 - Guía de 3 pasos: clonar, abrir en IntelliJ y ejecutar.
 - Script de tags actualizado con las versiones 1.2.0 de web y API.

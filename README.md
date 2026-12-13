@@ -23,6 +23,17 @@ Requisitos: Git, IntelliJ IDEA y Google Chrome (solo para web). El JDK Amazon Co
 2. **Abrir en IntelliJ**: *File → Open* → carpeta del repo → *Trust Project* y esperar la sincronización de Gradle.
 3. **Ejecutar**: en el desplegable de configuraciones (arriba a la derecha) elegir **▶ Ejecutar todas las pruebas** y pulsar *Run*. Al terminar, la consola muestra el enlace `file:///…` al reporte (Serenity o Karate).
 
+## Ejecutar el pipeline en GitHub (fork)
+
+Los workflows se ejecutan **solo de forma manual** (`workflow_dispatch`); no hay ejecuciones por `push` ni programadas. Para correrlos desde su propia cuenta:
+
+1. **Fork**: haga fork de los **tres repositorios con el mismo nombre** (`choucair-web-screenplay`, `choucair-api-karate` y `choucair-automation-2026`). El orquestador toma por defecto los repositorios web y API del dueño del fork; si los tiene en otra cuenta u organización, indíquela en el parámetro `owner`.
+2. **Habilitar workflows**: en cada fork abra la pestaña **Actions** y pulse **I understand my workflows, go ahead and enable them**.
+3. **Ejecutar**: en `choucair-automation-2026` elija el workflow **Full regression (Web + API)** → **Run workflow** y complete los parámetros (`owner`, `web_tags`, `api_tags`, `environment`). También puede ejecutar el workflow **CI** de cada repositorio por separado.
+4. **Reportes**: al terminar, descargue los artefactos **serenity-report** (abrir `index.html`) y **karate-report** (abrir `karate-summary.html`).
+
+Los repositorios públicos funcionan con el token por defecto; si son privados, cree el secreto `REPOS_TOKEN` (PAT con permiso *Contents: Read*).
+
 ## Documentación
 
 1. [Resumen de la documentación](docs/01-resumen.md)
@@ -42,7 +53,7 @@ Guía de ambiente: [Corretto 21, Git, IntelliJ y Gradle 9.3.1](docs/setup-ambien
 | Build | Gradle 9.3.1 (wrapper) |
 | IDE | IntelliJ IDEA |
 | VCS | Git + GitHub |
-| CI | GitHub Actions |
+| CI | GitHub Actions (ejecución manual) |
 
 ## Versionamiento
 

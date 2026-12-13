@@ -29,13 +29,13 @@ Total manual por corrida (web + API): **3,78 h ≈ 113 USD**. Inversión inicial
 |---|---|---|---|
 | 3 | corrida 31 | ~10 sprints (≈ 5 meses) | **+9 %** |
 | 5 | corrida 26 | ~5 sprints (≈ 2,6 meses) | **+66 %** |
-| 10 (diaria en el pipeline) | corrida 23 | ~2,3 sprints (≈ 1,1 meses) | **+172 %** |
+| 10 (ejecuciones en el pipeline) | corrida 23 | ~2,3 sprints (≈ 1,1 meses) | **+172 %** |
 
 ROI = (costo manual acumulado − costo automatizado acumulado) / costo automatizado acumulado.
 
 ## Lectura
 
 - Con una regresión de solo 3 veces por sprint, la inversión se recupera en unos **5 meses**, en el rango de 4–5 meses que se considera aceptable.
-- El ROI crece con la **frecuencia de ejecución**: por eso la suite se integra al pipeline de GitHub Actions (cada push y diario). Una ejecución adicional cuesta casi solo la revisión del reporte.
+- El ROI crece con la **frecuencia de ejecución**: por eso la suite se integra al pipeline de GitHub Actions, ejecutable bajo demanda con un clic. Una ejecución adicional cuesta casi solo la revisión del reporte.
 - Las suites son pequeñas y la aplicación es estable, lo que reduce el mantenimiento. En un proyecto real el mayor riesgo para el ROI es el mantenimiento de scripts frágiles; por eso se priorizaron localizadores `id`/`data-test`, tareas reutilizables y datos generados dinámicamente en la API.
 - Se automatizaron solo flujos críticos y repetitivos (login, compra, carrito, CRUD de reservas), siguiendo la regla 80/20: no se buscó cubrir el 100 %.

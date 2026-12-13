@@ -18,7 +18,7 @@
 - `README.md`: descripción, stack, estructura, prerrequisitos (Corretto 21, Git, IntelliJ), ejecución (Linux/macOS y Windows), reportes, CI, versionamiento.
 - `CHANGELOG.md` + tags anotados `vX.Y.Z`.
 - Commits con el formato acordado, autor **Sebastian Morales**, **sin** líneas `Co-Authored-By` ni otras atribuciones.
-- CI: `.github/workflows/ci.yml` en GitHub Actions — `push`/`pull_request` a `main`, `workflow_dispatch` y cron diario; `ubuntu-latest`; `actions/checkout@v4`, `actions/setup-java@v4` (`distribution: corretto`, `java-version: 21`), `gradle/actions/setup-gradle@v4`; sube reportes con `actions/upload-artifact@v4` (`if: always()`) y escribe un resumen en `$GITHUB_STEP_SUMMARY`.
+- CI: `.github/workflows/ci.yml` en GitHub Actions — solo `workflow_dispatch` (ejecución manual desde un fork); `ubuntu-latest`; `actions/checkout@v4`, `actions/setup-java@v4` (`distribution: corretto`, `java-version: 21`), `gradle/actions/setup-gradle@v4`; sube reportes con `actions/upload-artifact@v4` (`if: always()`) y escribe un resumen en `$GITHUB_STEP_SUMMARY`.
 
 ## 3.3 Especificación – `choucair-web-screenplay`
 
@@ -109,7 +109,7 @@ Versiones (commits):
 | 0.3.0 | Pipeline orquestador: ejecuta web y API desde GitHub Actions |
 | 1.0.0 | Retroalimentación: resultados, evidencias y lecciones |
 
-El pipeline orquestador (`.github/workflows/full-regression.yml`) hace checkout de ambos repos y ejecuta las dos suites; si los repos son privados requiere el secreto `REPOS_TOKEN` (PAT de solo lectura).
+El pipeline orquestador (`.github/workflows/full-regression.yml`) hace checkout de ambos repos y ejecuta las dos suites; es solo manual (`workflow_dispatch`), usa el parámetro `owner` (por defecto el dueño del fork) y, si los repos son privados, requiere el secreto `REPOS_TOKEN` (PAT de solo lectura).
 
 ## 3.6 Criterios de aceptación
 

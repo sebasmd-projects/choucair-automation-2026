@@ -2,12 +2,21 @@ name: Full regression (Web + API)
 
 # Pipeline orquestador: ejecuta en un solo flujo las pruebas web (Serenity Screenplay)
 # y de API (Karate) de los dos repositorios independientes del reto.
-# Si los repositorios son privados, crear el secreto REPOS_TOKEN (PAT fine-grained
-# con permiso Contents: Read sobre ambos repositorios).
+# Solo se ejecuta de forma manual (Actions > Full regression > Run workflow).
+# Por defecto toma los repositorios de la cuenta que ejecuta el workflow (el dueño
+# del fork): hay que hacer fork de los tres repositorios con el mismo nombre, o
+# indicar en el parámetro "owner" la cuenta que los contiene.
+# Repositorios públicos: funciona con el token por defecto (github.token).
+# Repositorios privados: crear el secreto REPOS_TOKEN (PAT fine-grained con
+# permiso Contents: Read sobre ambos repositorios).
 
 on:
   workflow_dispatch:
     inputs:
+      owner:
+        description: 'Cuenta u organización dueña de los repos web y API (vacío = dueño de este repositorio)'
+        type: string
+        default: ''
       web_tags:
         description: 'Tags Cucumber para web (vacío = todas). Ej: @smoke'
         type: string
@@ -21,8 +30,6 @@ on:
         type: choice
         options: [dev, qa]
         default: dev
-  schedule:
-    - cron: '17 11 * * 1-5'
 
 permissions:
   contents: read
@@ -35,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: sebasmd-projects/choucair-web-screenplay
+          repository: ${{ inputs.owner || github.repository_owner }}/choucair-web-screenplay
           token: ${{ secrets.REPOS_TOKEN || github.token }}
 
       - uses: actions/setup-java@v4
@@ -56,9 +63,9 @@ jobs:
         env:
           TAGS: ${{ inputs.web_tags }}
         run: |
-          ARGS=""
-          if [ -n "$TAGS" ]; then ARGS="-Dcucumber.filter.tags=$TAGS"; fi
-          ./gradlew clean test aggregate --no-daemon -Dheadless.mode=true ${ARGS:+"$ARGS"}
+          ARGS=(clean test aggregate --no-daemon -Dheadless.mode=true)
+          if [ -n "$TAGS" ]; then ARGS+=("-Dcucumber.filter.tags=$TAGS"); fi
+          ./gradlew "${ARGS[@]}"
 
       - name: Publicar reporte Serenity
         if: always()
@@ -75,7 +82,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: sebasmd-projects/choucair-api-karate
+          repository: ${{ inputs.owner || github.repository_owner }}/choucair-api-karate
           token: ${{ secrets.REPOS_TOKEN || github.token }}
 
       - uses: actions/setup-java@v4
@@ -94,11 +101,12 @@ jobs:
       - name: Ejecutar pruebas API
         env:
           TAGS: ${{ inputs.api_tags }}
-          KARATE_ENV: ${{ inputs.environment || 'dev' }}
+          KARATE_ENV: ${{ inputs.environment }}
         run: |
-          ARGS=""
-          if [ -n "$TAGS" ]; then ARGS="-Dkarate.options=--tags $TAGS"; fi
-          ./gradlew clean test --no-daemon -Dkarate.env="$KARATE_ENV" ${ARGS:+"$ARGS"}
+          KARATE_ENV="${KARATE_ENV:-dev}"
+          ARGS=(clean test --no-daemon "-Dkarate.env=$KARATE_ENV")
+          if [ -n "$TAGS" ]; then ARGS+=("-Dkarate.options=--tags $TAGS"); fi
+          ./gradlew "${ARGS[@]}"
 
       - name: Publicar reporte Karate
         if: always()
@@ -115,15 +123,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Resumen de la regresión
+        env:
+          WEB_RESULT: ${{ needs.web.result }}
+          API_RESULT: ${{ needs.api.result }}
         run: |
           {
             echo "## Regresión completa"
             echo ""
             echo "| Suite | Resultado |"
             echo "|---|---|"
-            echo "| Web (Serenity Screenplay) | ${{ needs.web.result }} |"
-            echo "| API (Karate) | ${{ needs.api.result }} |"
+            echo "| Web (Serenity Screenplay) | ${WEB_RESULT} |"
+            echo "| API (Karate) | ${API_RESULT} |"
             echo ""
             echo "Reportes disponibles como artefactos: serenity-report y karate-report."
           } >> "$GITHUB_STEP_SUMMARY"
-          test "${{ needs.web.result }}" = "success" && test "${{ needs.api.result }}" = "success"
+          test "${WEB_RESULT}" = "success" && test "${API_RESULT}" = "success"
