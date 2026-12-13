@@ -2,6 +2,8 @@
 
 Stack: **Amazon Corretto 21** · **Git** · **IntelliJ IDEA** · **Gradle 9.3.1** (wrapper).
 
+> **Camino rápido:** con `./start.sh` (Linux/macOS) o `start.bat` (Windows) en la raíz del repo índice solo se necesita **Git**. El script descarga Corretto 21 portable a `~/.choucair/jdk` si no hay un Amazon Corretto 21 instalado (otros JDK se ignoran), Gradle lo aporta el wrapper y Chrome lo descarga Selenium Manager si falta. Las secciones siguientes son para la instalación manual o el trabajo en IntelliJ.
+
 > Corretto 21 cumple el requisito "Java 11 o superior" y es necesario porque Gradle 9 solo se ejecuta sobre JVM 17+.
 
 ## 1. Amazon Corretto 21

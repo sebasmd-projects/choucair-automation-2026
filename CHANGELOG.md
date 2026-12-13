@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0] Plug and play
+- `start.sh`, `start.ps1` y `start.bat` en la raíz: clonan o actualizan los repos web y API como carpetas hermanas y ejecutan ambas suites con un solo comando.
+- Java portable: reutiliza JAVA_HOME o el del PATH solo si es Amazon Corretto 21 (los toolchains de los repos exigen vendor Amazon) y, si no, descarga Amazon Corretto 21 a `~/.choucair/jdk` sin administrador.
+- Opciones `--tags`, `--web-tags`, `--api-tags`, `--headless`, `--env`, `--solo-web`, `--solo-api`, `--owner`, `--no-open` y `--help`; tabla resumen con aprobados/fallidos, tiempo y reportes; código de salida 0 solo si todo pasa.
+- `.gitattributes` con fin de línea fijo para `.sh` (LF), `.bat` y `.ps1` (CRLF).
+- README: sección "Inicio rápido: un solo comando" y `docs/setup-ambiente.md` actualizado (solo se necesita Git).
+
 ## [1.2.0] Pipeline manual
 - Orquestador `full-regression.yml` solo con `workflow_dispatch` (se elimina el cron) y nuevo parámetro `owner` para apuntar a los repos web y API del dueño del fork.
 - Token `REPOS_TOKEN` opcional (por defecto `github.token`, suficiente para repos públicos) y argumentos de Gradle como arreglos de bash.

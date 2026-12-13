@@ -1,0 +1,395 @@
+# Choucair Automation 2026 - start global (plug and play) para Windows PowerShell 5.1+ y pwsh.
+# Clona/actualiza los repos web y API, resuelve Java (solo Amazon Corretto 21; lo descarga si falta)
+# y ejecuta ambas suites. Requisito: solo Git.
+# Acepta -Tags/-Headless/... y tambien la forma --tags/--headless/... (la que reenvia start.bat).
+
+[CmdletBinding()]
+param(
+    [string]$Tags = '',
+    [string]$WebTags = '',
+    [string]$ApiTags = '',
+    [switch]$Headless,
+    [Alias('Env')][string]$EnvName = 'dev',
+    [switch]$SoloWeb,
+    [switch]$SoloApi,
+    [string]$Owner = '',
+    [switch]$NoOpen,
+    [switch]$Help,
+    [Parameter(ValueFromRemainingArguments = $true)]$Rest
+)
+
+$ErrorActionPreference = 'Continue'
+$ProgressPreference = 'SilentlyContinue'
+$Version = '1.3.0'
+$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$WorkDir = Split-Path -Parent $Root
+$WebRepo = 'choucair-web-screenplay'
+$ApiRepo = 'choucair-api-karate'
+$DefaultOwner = 'sebasmd-projects'
+
+function Show-Help {
+    @'
+Uso: start.bat [opciones]   (o: ./start.sh en Linux/macOS)
+
+Clona (o actualiza) los repositorios de pruebas como carpetas hermanas de este
+repositorio y ejecuta las suites API (Karate) y Web (Serenity). Solo requiere Git:
+Java (Amazon Corretto 21) se descarga solo si no hay un Corretto 21 instalado.
+
+Opciones:
+  --tags "<expr>"      Filtra ambas suites por tags (p. ej. "@smoke")
+  --web-tags "<expr>"  Tags solo para web (tiene prioridad sobre --tags)
+  --api-tags "<expr>"  Tags solo para API (tiene prioridad sobre --tags)
+  --headless           Web con navegador oculto
+  --env dev|qa         Ambiente de la suite API (por defecto dev)
+  --solo-web           Ejecuta solo la suite web
+  --solo-api           Ejecuta solo la suite API
+  --owner <cuenta>     Cuenta de GitHub de la que se clonan los repos
+                       (por defecto, el dueno del remoto origin de este repo)
+  --no-open            No abrir los reportes al terminar
+  --help               Muestra esta ayuda
+
+Ejemplos:
+  start.bat
+  start.bat --tags @smoke
+  start.bat --solo-api --env qa
+  start.bat --headless --no-open
+'@
+}
+
+function Fail-Usage([string]$msg) {
+    [Console]::Error.WriteLine("Error: $msg")
+    [Console]::Error.WriteLine('Use --help para ver las opciones.')
+    exit 2
+}
+
+# Forma --opcion (start.bat / uso estilo bash)
+$i = 0
+$restList = @()
+if ($null -ne $Rest) { $restList = @($Rest) }
+while ($i -lt $restList.Count) {
+    $a = [string]$restList[$i]
+    $needsValue = @('--tags', '--web-tags', '--api-tags', '--env', '--owner')
+    if ($needsValue -contains $a) {
+        if ($i + 1 -ge $restList.Count) { Fail-Usage "la opcion $a requiere un valor" }
+        $v = [string]$restList[$i + 1]
+        switch ($a) {
+            '--tags' { $Tags = $v }
+            '--web-tags' { $WebTags = $v }
+            '--api-tags' { $ApiTags = $v }
+            '--env' { $EnvName = $v }
+            '--owner' { $Owner = $v }
+        }
+        $i += 2
+        continue
+    }
+    switch ($a) {
+        '--headless' { $Headless = [switch]$true }
+        '--solo-web' { $SoloWeb = [switch]$true }
+        '--solo-api' { $SoloApi = [switch]$true }
+        '--no-open' { $NoOpen = [switch]$true }
+        '--help' { $Help = [switch]$true }
+        '-h' { $Help = [switch]$true }
+        default { Fail-Usage "opcion desconocida: $a" }
+    }
+    $i++
+}
+
+if ($Help) { Show-Help; exit 0 }
+if (@('dev', 'qa') -notcontains $EnvName) { Fail-Usage "--env debe ser dev o qa (recibido: $EnvName)" }
+if ($SoloWeb -and $SoloApi) { Fail-Usage '--solo-web y --solo-api son excluyentes' }
+if (-not $WebTags) { $WebTags = $Tags }
+if (-not $ApiTags) { $ApiTags = $Tags }
+
+Write-Host '=============================================='
+Write-Host " Choucair Automation 2026 - start v$Version"
+Write-Host '=============================================='
+
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    [Console]::Error.WriteLine('Error: Git no esta instalado. Instalelo desde https://git-scm.com y reintente.')
+    exit 1
+}
+
+# Deteccion de SO (en 5.1 no existe $IsWindows: es Windows)
+$onWindows = $true; $onMac = $false; $onLinux = $false
+if (Get-Variable -Name IsWindows -ErrorAction SilentlyContinue) {
+    $onWindows = [bool]$IsWindows; $onMac = [bool]$IsMacOS; $onLinux = [bool]$IsLinux
+}
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { Write-Verbose 'TLS 1.2 no configurable' }
+
+$hasDisplay = $true
+if ($onLinux -and -not $env:DISPLAY -and -not $env:WAYLAND_DISPLAY) { $hasDisplay = $false }
+if (-not $hasDisplay) {
+    if (-not $Headless) { Write-Host 'Aviso: no se detecto pantalla; la suite web se ejecutara en modo headless.' }
+    $Headless = [switch]$true
+    $NoOpen = [switch]$true
+}
+
+# ---------------------------------------------------------------- Owner
+function Resolve-Owner {
+    if ($Owner) { return $Owner }
+    $url = (& git -C $Root remote get-url origin 2>$null)
+    if ($url) {
+        $m = [regex]::Match([string]$url, '^https?://([^/@]*@)?github\.com/([^/]+)/')
+        if ($m.Success) { return $m.Groups[2].Value }
+        $m = [regex]::Match([string]$url, '^(ssh://)?git@github\.com[:/]([^/]+)/')
+        if ($m.Success) { return $m.Groups[2].Value }
+    }
+    return $DefaultOwner
+}
+$Owner = Resolve-Owner
+Write-Host "Cuenta de GitHub para los repositorios: $Owner"
+
+# ---------------------------------------------------------------- Repos
+function Prepare-Repo([string]$name) {
+    $dir = Join-Path $WorkDir $name
+    if (Test-Path (Join-Path $dir '.git')) {
+        Write-Host "Actualizando $name (git pull --ff-only)..."
+        & git -C $dir pull --ff-only
+        if ($LASTEXITCODE -ne 0) { Write-Host "Aviso: no se pudo actualizar $name; se usa la copia local." }
+        return $true
+    }
+    if (Test-Path $dir) {
+        Write-Host "Aviso: $dir existe pero no es un repositorio git; se usa tal cual."
+        return $true
+    }
+    Write-Host "Clonando $name desde https://github.com/$Owner/$name.git ..."
+    & git clone "https://github.com/$Owner/$name.git" $dir
+    return ($LASTEXITCODE -eq 0)
+}
+
+# ---------------------------------------------------------------- Java
+# Los repos fijan un toolchain Java 21 de Amazon (Corretto): solo se acepta un JDK que ya
+# sea Corretto 21; cualquier otro obligaria a Gradle a descargar uno por su cuenta.
+function Test-Corretto21([string]$javaExe) {
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $javaExe
+        $psi.Arguments = '-version'
+        $psi.RedirectStandardError = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $text = $p.StandardError.ReadToEnd() + $p.StandardOutput.ReadToEnd()
+        $p.WaitForExit()
+        return ($text -match 'Corretto-21')
+    } catch { return $false }
+}
+
+$javaName = 'java'
+if ($onWindows) { $javaName = 'java.exe' }
+$pathSep = [IO.Path]::PathSeparator
+
+function Use-JavaHome([string]$home_) {
+    if (-not $home_) { return $false }
+    $exe = Join-Path (Join-Path $home_ 'bin') $javaName
+    if (-not (Test-Path $exe)) { return $false }
+    if (-not (Test-Corretto21 $exe)) { return $false }
+    $env:JAVA_HOME = $home_
+    $env:PATH = (Join-Path $home_ 'bin') + $pathSep + $env:PATH
+    return $true
+}
+
+function Get-Jdk([string]$cache) {
+    $arch = 'x64'
+    $machine = ''
+    if ($onWindows) { $machine = $env:PROCESSOR_ARCHITECTURE } else { $machine = (& uname -m) }
+    if ($machine -match 'arm64|aarch64') { $arch = 'aarch64' }
+    if ($onWindows) {
+        if ($arch -ne 'x64') { Write-Host 'Aviso: Corretto portable para Windows ARM no disponible; se descarga x64.'; $arch = 'x64' }
+        $url = 'https://corretto.aws/downloads/latest/amazon-corretto-21-x64-windows-jdk.zip'
+        $ext = 'zip'
+    } else {
+        $osn = 'linux'
+        if ($onMac) { $osn = 'macos' }
+        $url = "https://corretto.aws/downloads/latest/amazon-corretto-21-$arch-$osn-jdk.tar.gz"
+        $ext = 'tar.gz'
+    }
+    $base = Split-Path -Parent $cache
+    New-Item -ItemType Directory -Force -Path $base | Out-Null
+    $tmp = Join-Path $base ('tmp.' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    try {
+        $archive = Join-Path $tmp "jdk.$ext"
+        Write-Host 'Descargando Amazon Corretto 21, puede tardar unos minutos...'
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
+        Write-Host 'Extrayendo...'
+        $x = Join-Path $tmp 'x'
+        New-Item -ItemType Directory -Force -Path $x | Out-Null
+        if ($ext -eq 'zip') {
+            Expand-Archive -LiteralPath $archive -DestinationPath $x -Force
+        } else {
+            & tar -xzf $archive -C $x
+            if ($LASTEXITCODE -ne 0) { throw 'tar fallo' }
+        }
+        $found = Get-ChildItem -Path $x -Recurse -Depth 4 -Filter $javaName -File | Where-Object { $_.Directory.Name -eq 'bin' } | Select-Object -First 1
+        if (-not $found) { throw 'el archivo descargado no contiene un JDK' }
+        $jdkHome = $found.Directory.Parent.FullName
+        if (Test-Path $cache) { Remove-Item -Recurse -Force $cache }
+        Move-Item -LiteralPath $jdkHome -Destination $cache
+        Write-Host "Java instalado en $cache"
+        return $true
+    } catch {
+        [Console]::Error.WriteLine("Error descargando Java: $($_.Exception.Message)")
+        return $false
+    } finally {
+        if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
+    }
+}
+
+function Resolve-Java {
+    $userHome = [Environment]::GetFolderPath('UserProfile')
+    if (-not $userHome) { $userHome = $HOME }
+    $cache = Join-Path (Join-Path (Join-Path $userHome '.choucair') 'jdk') 'corretto-21'
+    if ($env:JAVA_HOME -and (Use-JavaHome $env:JAVA_HOME)) { Write-Host "Java: usando JAVA_HOME ($env:JAVA_HOME)"; return $true }
+    $cmd = Get-Command $javaName -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) {
+        if (Test-Corretto21 $cmd.Source) { Write-Host 'Java: usando Corretto 21 del PATH'; return $true }
+    }
+    if (Use-JavaHome $cache) { Write-Host "Java: usando cache $cache"; return $true }
+    if (-not (Get-Jdk $cache)) { return $false }
+    if (-not (Use-JavaHome $cache)) { [Console]::Error.WriteLine('Error: el JDK descargado no es utilizable.'); return $false }
+    Write-Host "Java: usando $cache"
+    return $true
+}
+
+# ---------------------------------------------------------------- Suites
+$res = @{
+    api = @{ Result = 'NO EJECUTADA'; Detail = '-'; Time = '-'; Report = '-'; Rc = 0 }
+    web = @{ Result = 'NO EJECUTADA'; Detail = '-'; Time = '-'; Report = '-'; Rc = 0 }
+}
+
+function Invoke-Gradle([string]$dir, [string[]]$gradleArgs) {
+    Push-Location $dir
+    try {
+        if ($onWindows) {
+            & (Join-Path $dir 'gradlew.bat') @gradleArgs | Out-Host
+        } else {
+            & sh (Join-Path $dir 'gradlew') @gradleArgs | Out-Host
+        }
+        return $LASTEXITCODE
+    } finally { Pop-Location }
+}
+
+function Get-FileUrl([string]$path) {
+    $full = (Resolve-Path -LiteralPath $path).ProviderPath.Replace('\', '/').Replace(' ', '%20')
+    if ($full.StartsWith('/')) { return 'file://' + $full }
+    return 'file:///' + $full
+}
+
+function Invoke-Api {
+    $dir = Join-Path $WorkDir $ApiRepo
+    Write-Host ''; Write-Host "=== Suite API (Karate) - ambiente $EnvName ==="
+    $a = @('clean', 'test', '--no-daemon', "-Dkarate.env=$EnvName")
+    if ($ApiTags) { $a += "-Dkarate.options=--tags $ApiTags" }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $rc = Invoke-Gradle $dir $a
+    $sw.Stop()
+    $r = $res.api
+    $r.Rc = $rc
+    $r.Time = '{0} s' -f [int]$sw.Elapsed.TotalSeconds
+    if ($rc -eq 0) { $r.Result = 'APROBADA' } else { $r.Result = 'FALLIDA' }
+    $json = Join-Path $dir 'build/karate-reports/karate-summary-json.txt'
+    if ((Test-Path $json) -and ((Get-Item $json).LastWriteTime -ge $startTime)) {
+        try {
+            $s = Get-Content -Raw -LiteralPath $json | ConvertFrom-Json
+            $r.Detail = '{0} aprobados / {1} fallidos' -f $s.scenariosPassed, $s.scenariosfailed
+        } catch { Write-Verbose 'no se pudo leer el resumen karate' }
+    }
+    $html = Join-Path $dir 'build/karate-reports/karate-summary.html'
+    if ((Test-Path $html) -and ((Get-Item $html).LastWriteTime -ge $startTime)) { $r.Report = Get-FileUrl $html }
+}
+
+function Invoke-Web {
+    $dir = Join-Path $WorkDir $WebRepo
+    Write-Host ''; Write-Host '=== Suite Web (Serenity + Screenplay) ==='
+    $hl = 'false'
+    if ($Headless) { $hl = 'true' }
+    $chrome = $false
+    if ($onWindows) {
+        $cands = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")
+        foreach ($c in $cands) { if ($c -and (Test-Path $c)) { $chrome = $true } }
+    } elseif ($onMac) {
+        $chrome = Test-Path '/Applications/Google Chrome.app'
+    } else {
+        foreach ($c in @('google-chrome', 'chromium', 'chromium-browser')) { if (Get-Command $c -ErrorAction SilentlyContinue) { $chrome = $true } }
+    }
+    if (-not $chrome) { Write-Host 'Aviso: no se encontro Chrome; Selenium Manager descargara Chrome for Testing automaticamente.' }
+    $a = @('clean', 'test', '--no-daemon', "-Dheadless.mode=$hl")
+    if ($WebTags) { $a += "-Dcucumber.filter.tags=$WebTags" }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $rc = Invoke-Gradle $dir $a
+    $sw.Stop()
+    $r = $res.web
+    $r.Rc = $rc
+    $r.Time = '{0} s' -f [int]$sw.Elapsed.TotalSeconds
+    if ($rc -eq 0) { $r.Result = 'APROBADA' } else { $r.Result = 'FALLIDA' }
+    $files = Get-ChildItem -Path (Join-Path $dir 'target/site/serenity') -Filter 'SERENITY-JUNIT-*.xml' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $startTime }
+    if ($files) {
+        $t = 0; $f = 0; $e = 0; $sk = 0
+        foreach ($file in $files) {
+            try {
+                $x = [xml](Get-Content -Raw -Encoding UTF8 -LiteralPath $file.FullName)
+                $t += [int]$x.testsuite.tests; $f += [int]$x.testsuite.failures
+                $e += [int]$x.testsuite.errors; $sk += [int]$x.testsuite.skipped
+            } catch { Write-Verbose 'xml ilegible' }
+        }
+        $r.Detail = '{0} aprobados / {1} fallidos' -f ($t - $f - $e - $sk), ($f + $e)
+    }
+    $html = Join-Path $dir 'target/site/serenity/index.html'
+    if ((Test-Path $html) -and ((Get-Item $html).LastWriteTime -ge $startTime)) { $r.Report = Get-FileUrl $html }
+}
+
+function Open-Report([string]$url) {
+    if ($url -eq '-') { return }
+    try {
+        $p = [Uri]::UnescapeDataString($url -replace '^file:///?', '')
+        if ($onWindows) { $p = $p.Replace('/', '\') } else { $p = '/' + $p.TrimStart('/') }
+        if ($onWindows) { Start-Process $p }
+        elseif ($onMac) { & open $p }
+        elseif (Get-Command xdg-open -ErrorAction SilentlyContinue) { Start-Process xdg-open -ArgumentList $p }
+    } catch { Write-Verbose 'no se pudo abrir el reporte' }
+}
+
+# ---------------------------------------------------------------- Ejecucion
+$total = [Diagnostics.Stopwatch]::StartNew()
+$startTime = Get-Date
+if (-not $SoloWeb) {
+    if (-not (Prepare-Repo $ApiRepo)) { Write-Host "Error: no se pudo preparar $ApiRepo."; $res.api.Rc = 1 }
+}
+if (-not $SoloApi) {
+    if (-not (Prepare-Repo $WebRepo)) { Write-Host "Error: no se pudo preparar $WebRepo."; $res.web.Rc = 1 }
+}
+
+if (-not (Resolve-Java)) { [Console]::Error.WriteLine('Error: no se pudo obtener Amazon Corretto 21.'); exit 1 }
+
+if (-not $SoloWeb) {
+    if ($res.api.Rc -eq 0 -and (Test-Path (Join-Path $WorkDir $ApiRepo))) { Invoke-Api } else { $res.api.Rc = 1 }
+}
+if (-not $SoloApi) {
+    if ($res.web.Rc -eq 0 -and (Test-Path (Join-Path $WorkDir $WebRepo))) { Invoke-Web } else { $res.web.Rc = 1 }
+}
+$total.Stop()
+
+Write-Host ''
+Write-Host '================ RESUMEN ================'
+$fmt = '{0,-6} | {1,-13} | {2,-26} | {3,-8} | {4}'
+Write-Host ($fmt -f 'Suite', 'Resultado', 'Aprobados/Fallidos', 'Tiempo', 'Reporte')
+$fail = 0
+if (-not $SoloWeb) {
+    $r = $res.api
+    Write-Host ($fmt -f 'API', $r.Result, $r.Detail, $r.Time, $r.Report)
+    if ($r.Rc -ne 0) { $fail = 1 }
+}
+if (-not $SoloApi) {
+    $r = $res.web
+    Write-Host ($fmt -f 'Web', $r.Result, $r.Detail, $r.Time, $r.Report)
+    if ($r.Rc -ne 0) { $fail = 1 }
+}
+Write-Host ('Tiempo total: {0} s' -f [int]$total.Elapsed.TotalSeconds)
+
+if (-not $NoOpen) {
+    if (-not $SoloWeb) { Open-Report $res.api.Report }
+    if (-not $SoloApi) { Open-Report $res.web.Report }
+}
+exit $fail
