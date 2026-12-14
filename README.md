@@ -16,17 +16,23 @@ Requisito: **solo Git**. El JDK Amazon Corretto 21 se descarga solo (a `~/.chouc
 ```
 git clone https://github.com/<cuenta>/choucair-automation-2026.git
 cd choucair-automation-2026
+start.bat           # Windows (o doble clic); desde PowerShell: .\start.bat
 ./start.sh          # Linux / macOS
-start.bat           # Windows (o doble clic)
 ```
 
-El script clona (o actualiza con `git pull --ff-only`) los repositorios `choucair-web-screenplay` y `choucair-api-karate` como carpetas hermanas del índice, ejecuta primero la suite API y luego la web, muestra una tabla resumen (resultado, aprobados/fallidos, tiempo, ruta `file://` del reporte) y abre ambos reportes. Si una suite falla, la otra se ejecuta igual; el código de salida es 0 solo si ambas pasan.
+El script clona (o actualiza con `git pull --ff-only`) los repositorios `choucair-web-screenplay` y `choucair-api-karate` como carpetas hermanas del índice, ejecuta las suites API y web, muestra una tabla resumen (resultado, aprobados/fallidos con su unidad, tiempo, ruta `file://` del reporte) y abre ambos reportes. Si una suite falla, la otra se ejecuta igual; el código de salida es 0 solo si ambas pasan.
+
+**Preguntas interactivas.** En una consola real, si no se pasaron los flags correspondientes, el script pregunta `¿Ejecutar en modo headless (sin abrir el navegador)? [s/N]`, `¿Ejecutar en paralelo? [S/n]` y, si es paralelo, `¿Cuántos hilos? [3]` (1 a 16; se usa para los navegadores de la web y los hilos de Karate), e imprime `Configuración: headless=..., paralelo=...`. Con paralelo, API y web se ejecutan **a la vez** con su salida en `logs/api.log` y `logs/web.log`. Con `--sin-preguntas` (o `-y`) no pregunta y usa los valores por defecto (secuencial). Guía completa para Windows: [docs/07-ejecucion-por-comandos.md](docs/07-ejecucion-por-comandos.md).
 
 | Opción | Descripción |
 |---|---|
 | `--tags "<expr>"` | Filtra ambas suites por tags (p. ej. `@smoke`) |
 | `--web-tags "<expr>"` / `--api-tags "<expr>"` | Tags solo para web o solo para API (tienen prioridad sobre `--tags`) |
 | `--headless` | Web con el navegador oculto (automático si no hay pantalla) |
+| `--paralelo` (`--parallel`) | API y web a la vez, con escenarios en paralelo (logs en `logs/`) |
+| `--secuencial` | API y luego web, 1 hilo en cada suite |
+| `--hilos N` (`--threads N`) | De 1 a 16 (por defecto 3): navegadores de la web e hilos de Karate. Con N > 1 implica `--paralelo` |
+| `--sin-preguntas` (`-y`, `--yes`) | No hace preguntas; usa los valores por defecto (secuencial, API con 4 hilos) |
 | `--env dev\|qa` | Ambiente de la suite API (por defecto `dev`) |
 | `--solo-web` / `--solo-api` | Ejecuta solo una de las suites |
 | `--owner <cuenta>` | Cuenta de GitHub de la que se clonan los repos (por defecto, el dueño del remoto `origin` del índice; si no se puede determinar, `sebasmd-projects`) |
@@ -36,12 +42,23 @@ El script clona (o actualiza con `git pull --ff-only`) los repositorios `choucai
 Ejemplos:
 
 ```
+start.bat --headless --paralelo --hilos 4
+start.bat -y --tags @security
 ./start.sh --tags @smoke
 ./start.sh --solo-api --env qa
-./start.sh --headless --no-open
+./start.sh -y --headless --paralelo --hilos 3 --no-open
 ```
 
-En Windows se usan las mismas opciones: `start.bat --tags @smoke`.
+En Windows se usan las mismas opciones (`start.bat --tags @smoke`); en PowerShell, `.\start.bat ...`.
+
+### Cobertura de las suites
+
+| Suite | Cobertura | Escenarios |
+|---|---|---|
+| Web (SauceDemo) | Autenticación, compra, carrito y seguridad del login (`login-security.feature`, `@security`: SQLi, XSS, caracteres especiales, unicode, textos largos, campo contraseña oculto y control de acceso) | 16 escenarios / 34 casos |
+| API (Restful-Booker) | GET, POST, PUT, PATCH, DELETE, E2E y seguridad (`auth/auth-security.feature`, `@security`: payloads maliciosos en `POST /auth`, endpoints protegidos y XSS almacenado) | 72 escenarios (33 funcionales + 39 de seguridad) |
+
+Tiempos medidos en modo headless: web 69 s secuencial frente a 35 s con 3 hilos; API 28 s con 1 hilo frente a 14 s con 4 hilos; `start` global ~77 s secuencial frente a ~40 s con `--paralelo --hilos 3`.
 
 ### Alternativa: IntelliJ IDEA
 
@@ -68,6 +85,7 @@ Los repositorios públicos funcionan con el token por defecto; si son privados, 
 4. [Resumen de los videos](docs/04-resumen-videos.md)
 5. [Retroalimentación](docs/05-retroalimentacion.md)
 6. [Análisis de ROI](docs/06-roi.md)
+7. [Ejecución por comandos (Windows, CMD y PowerShell)](docs/07-ejecucion-por-comandos.md)
 
 Guía de ambiente: [Corretto 21, Git, IntelliJ y Gradle 9.3.1](docs/setup-ambiente.md).
 

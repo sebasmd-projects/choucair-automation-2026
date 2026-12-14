@@ -1,7 +1,8 @@
-# Choucair Automation 2026 - start global (plug and play) para Windows PowerShell 5.1+ y pwsh.
+﻿# Choucair Automation 2026 - start global (plug and play) para Windows PowerShell 5.1+ y pwsh.
 # Clona/actualiza los repos web y API, resuelve Java (solo Amazon Corretto 21; lo descarga si falta)
 # y ejecuta ambas suites. Requisito: solo Git.
-# Acepta -Tags/-Headless/... y tambien la forma --tags/--headless/... (la que reenvia start.bat).
+# Acepta -Tags/-Headless/-Paralelo/-Hilos/... y tambien la forma --tags/--headless/--paralelo/--hilos/...
+# (la que reenvia start.bat).
 
 [CmdletBinding()]
 param(
@@ -9,6 +10,10 @@ param(
     [string]$WebTags = '',
     [string]$ApiTags = '',
     [switch]$Headless,
+    [switch]$Paralelo,
+    [switch]$Secuencial,
+    [int]$Hilos = 0,
+    [switch]$SinPreguntas,
     [Alias('Env')][string]$EnvName = 'dev',
     [switch]$SoloWeb,
     [switch]$SoloApi,
@@ -20,8 +25,11 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
-$Version = '1.3.1'
+$Version = '1.4.0'
+$DefaultThreads = 3
+$MaxThreads = 16
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$LogsDir = Join-Path $Root 'logs'
 $WorkDir = Split-Path -Parent $Root
 $WebRepo = 'choucair-web-screenplay'
 $ApiRepo = 'choucair-api-karate'
@@ -40,6 +48,13 @@ Opciones:
   --web-tags "<expr>"  Tags solo para web (tiene prioridad sobre --tags)
   --api-tags "<expr>"  Tags solo para API (tiene prioridad sobre --tags)
   --headless           Web con navegador oculto
+  --paralelo           Ejecuta API y web a la vez y los escenarios en paralelo (alias --parallel);
+                       la salida va a logs\api.log y logs\web.log
+  --secuencial         API y luego web, un escenario tras otro (1 hilo en cada suite)
+  --hilos N            Hilos en paralelo, de 1 a 16 (alias --threads N): navegadores de la web
+                       e hilos de Karate. Por defecto 3. Con N > 1 implica --paralelo
+  --sin-preguntas      No hacer preguntas interactivas; usa los valores por defecto
+                       (alias -y, --yes): secuencial, web 1 hilo y API 4 hilos
   --env dev|qa         Ambiente de la suite API (por defecto dev)
   --solo-web           Ejecuta solo la suite web
   --solo-api           Ejecuta solo la suite API
@@ -48,11 +63,18 @@ Opciones:
   --no-open            No abrir los reportes al terminar
   --help               Muestra esta ayuda
 
+Preguntas interactivas (solo en una consola, si el valor no se pasó por opción):
+  ¿Ejecutar en modo headless (sin abrir el navegador)? [s/N]
+  ¿Ejecutar en paralelo? [S/n]
+  ¿Cuántos hilos? [3]
+
 Ejemplos:
   start.bat
   start.bat --tags @smoke
   start.bat --solo-api --env qa
   start.bat --headless --no-open
+  start.bat -y --headless --paralelo --hilos 3
+  start.bat -y --tags @security
 '@
 }
 
@@ -61,6 +83,25 @@ function Fail-Usage([string]$msg) {
     [Console]::Error.WriteLine('Use --help para ver las opciones.')
     exit 2
 }
+
+# Estado de las opciones de ejecucion: $null = decidir (preguntar o valor por defecto).
+$ParallelChoice = $null
+$ThreadsChoice = $null
+$HeadlessChosen = [bool]$Headless
+$AssumeYes = [bool]$SinPreguntas
+
+function Set-ThreadsOption([string]$Value) {
+    $n = 0
+    if (-not [int]::TryParse($Value, [ref]$n) -or $n -lt 1 -or $n -gt $MaxThreads) {
+        Fail-Usage "la cantidad de hilos debe ser un entero de 1 a $MaxThreads (recibido: '$Value')"
+    }
+    $script:ThreadsChoice = $n
+    if ($null -eq $script:ParallelChoice) { $script:ParallelChoice = ($n -gt 1) }
+}
+
+if ($Paralelo) { $ParallelChoice = $true }
+if ($Secuencial) { $ParallelChoice = $false; $ThreadsChoice = 1 }
+if ($PSBoundParameters.ContainsKey('Hilos')) { Set-ThreadsOption ([string]$Hilos) }
 
 # Forma --opcion (start.bat / uso estilo bash)
 $i = 0
@@ -82,8 +123,21 @@ while ($i -lt $restList.Count) {
         $i += 2
         continue
     }
+    if ($a -match '^--(hilos|threads)=(.*)$') { Set-ThreadsOption $Matches[2]; $i++; continue }
+    if (@('--hilos', '--threads') -contains $a) {
+        if ($i + 1 -ge $restList.Count) { Fail-Usage "la opcion $a requiere un numero entero de 1 a $MaxThreads" }
+        Set-ThreadsOption ([string]$restList[$i + 1])
+        $i += 2
+        continue
+    }
     switch ($a) {
-        '--headless' { $Headless = [switch]$true }
+        '--headless' { $Headless = [switch]$true; $HeadlessChosen = $true }
+        '--paralelo' { $ParallelChoice = $true }
+        '--parallel' { $ParallelChoice = $true }
+        '--secuencial' { $ParallelChoice = $false; $ThreadsChoice = 1 }
+        '--sin-preguntas' { $AssumeYes = $true }
+        '-y' { $AssumeYes = $true }
+        '--yes' { $AssumeYes = $true }
         '--solo-web' { $SoloWeb = [switch]$true }
         '--solo-api' { $SoloApi = [switch]$true }
         '--no-open' { $NoOpen = [switch]$true }
@@ -133,6 +187,69 @@ if (-not $hasDisplay) {
     $Headless = [switch]$true
     $NoOpen = [switch]$true
 }
+
+# ---------------------------------------------------------------- Preguntas
+function Read-YesNo([string]$Prompt, [bool]$Default) {
+    while ($true) {
+        $reply = Read-Host $Prompt
+        if ($null -eq $reply) { $reply = '' }
+        $reply = $reply.Trim().ToLowerInvariant()
+        if ($reply -eq '') { return $Default }
+        if (@('s', 'si', 'sí', 'y', 'yes') -contains $reply) { return $true }
+        if (@('n', 'no') -contains $reply) { return $false }
+        Write-Host '  Responda s (sí) o n (no).'
+    }
+}
+
+function Read-Threads([string]$Prompt, [int]$Default) {
+    while ($true) {
+        $reply = Read-Host $Prompt
+        if ($null -eq $reply) { $reply = '' }
+        $reply = $reply.Trim()
+        if ($reply -eq '') { return $Default }
+        $n = 0
+        if ([int]::TryParse($reply, [ref]$n) -and $n -ge 1 -and $n -le $MaxThreads) { return $n }
+        Write-Host "  Escriba un entero de 1 a $MaxThreads."
+    }
+}
+
+$Interactive = $false
+if (-not $AssumeYes) {
+    try {
+        $Interactive = (-not [Console]::IsInputRedirected) -and (-not [Console]::IsOutputRedirected)
+    } catch {
+        $Interactive = $false
+    }
+}
+if ($Interactive) {
+    if (-not $HeadlessChosen -and $hasDisplay -and -not $SoloApi) {
+        $Headless = [switch](Read-YesNo '¿Ejecutar en modo headless (sin abrir el navegador)? [s/N]' $false)
+    }
+    if ($null -eq $ParallelChoice) {
+        $ParallelChoice = Read-YesNo '¿Ejecutar en paralelo? [S/n]' $true
+    }
+    if ($ParallelChoice -and $null -eq $ThreadsChoice) {
+        $ThreadsChoice = Read-Threads "¿Cuántos hilos? [$DefaultThreads]" $DefaultThreads
+    }
+}
+
+# Valores finales. Sin preguntas ni opciones: secuencial, web 1 hilo y API con su valor
+# por defecto (4 hilos; $ApiThreads = 0 significa no pasar -Dkarate.threads).
+$ApiThreads = 0
+if ($null -eq $ParallelChoice) {
+    $ParallelChoice = $false; $ThreadsChoice = 1
+} elseif ($ParallelChoice) {
+    if ($null -eq $ThreadsChoice) { $ThreadsChoice = $DefaultThreads }
+    if ($ThreadsChoice -le 1) { $ParallelChoice = $false; $ThreadsChoice = 1; $ApiThreads = 1 } else { $ApiThreads = $ThreadsChoice }
+} else {
+    $ThreadsChoice = 1; $ApiThreads = 1
+}
+# API y web simultaneas solo si hay paralelo y se ejecutan las dos suites.
+$Concurrent = ($ParallelChoice -and -not $SoloWeb -and -not $SoloApi)
+
+if ($Headless) { $headlessTxt = 'Sí' } else { $headlessTxt = 'No' }
+if ($ParallelChoice) { $parallelTxt = "Sí ($ThreadsChoice hilos)" } else { $parallelTxt = 'No' }
+Write-Host "Configuración: headless=$headlessTxt, paralelo=$parallelTxt"
 
 # ---------------------------------------------------------------- Owner
 function Resolve-Owner {
@@ -287,32 +404,14 @@ function Get-FileUrl([string]$path) {
     return 'file:///' + $full
 }
 
-function Invoke-Api {
-    $dir = Join-Path $WorkDir $ApiRepo
-    Write-Host ''; Write-Host "=== Suite API (Karate) - ambiente $EnvName ==="
+function Get-ApiArgs {
     $a = @('clean', 'test', '--no-daemon', "-Dkarate.env=$EnvName")
+    if ($ApiThreads -gt 0) { $a += "-Dkarate.threads=$ApiThreads" }
     if ($ApiTags) { $a += "-Dkarate.options=--tags $ApiTags" }
-    $sw = [Diagnostics.Stopwatch]::StartNew()
-    $rc = Invoke-Gradle $dir $a
-    $sw.Stop()
-    $r = $res.api
-    $r.Rc = $rc
-    $r.Time = '{0} s' -f [int]$sw.Elapsed.TotalSeconds
-    if ($rc -eq 0) { $r.Result = 'APROBADA' } else { $r.Result = 'FALLIDA' }
-    $json = Join-Path $dir 'build/karate-reports/karate-summary-json.txt'
-    if ((Test-Path $json) -and ((Get-Item $json).LastWriteTime -ge $startTime)) {
-        try {
-            $s = Get-Content -Raw -LiteralPath $json | ConvertFrom-Json
-            $r.Detail = '{0} aprobados / {1} fallidos' -f $s.scenariosPassed, $s.scenariosfailed
-        } catch { Write-Verbose 'no se pudo leer el resumen karate' }
-    }
-    $html = Join-Path $dir 'build/karate-reports/karate-summary.html'
-    if ((Test-Path $html) -and ((Get-Item $html).LastWriteTime -ge $startTime)) { $r.Report = Get-FileUrl $html }
+    return $a
 }
 
-function Invoke-Web {
-    $dir = Join-Path $WorkDir $WebRepo
-    Write-Host ''; Write-Host '=== Suite Web (Serenity + Screenplay) ==='
+function Get-WebArgs {
     $hl = 'false'
     if ($Headless) { $hl = 'true' }
     $chrome = $false
@@ -325,14 +424,35 @@ function Invoke-Web {
         foreach ($c in @('google-chrome', 'chromium', 'chromium-browser')) { if (Get-Command $c -ErrorAction SilentlyContinue) { $chrome = $true } }
     }
     if (-not $chrome) { Write-Host 'Aviso: no se encontro Chrome; Selenium Manager descargara Chrome for Testing automaticamente.' }
-    $a = @('clean', 'test', '--no-daemon', "-Dheadless.mode=$hl")
+    $a = @('clean', 'test', '--no-daemon', "-Dheadless.mode=$hl", "-Dparallel.threads=$ThreadsChoice")
     if ($WebTags) { $a += "-Dcucumber.filter.tags=$WebTags" }
-    $sw = [Diagnostics.Stopwatch]::StartNew()
-    $rc = Invoke-Gradle $dir $a
-    $sw.Stop()
+    return $a
+}
+
+# Registra el resultado de la suite API.
+function Complete-Api([int]$rc, [int]$seconds) {
+    $dir = Join-Path $WorkDir $ApiRepo
+    $r = $res.api
+    $r.Rc = $rc
+    $r.Time = '{0} s' -f $seconds
+    if ($rc -eq 0) { $r.Result = 'APROBADA' } else { $r.Result = 'FALLIDA' }
+    $json = Join-Path $dir 'build/karate-reports/karate-summary-json.txt'
+    if ((Test-Path $json) -and ((Get-Item $json).LastWriteTime -ge $startTime)) {
+        try {
+            $s = Get-Content -Raw -LiteralPath $json | ConvertFrom-Json
+            $r.Detail = '{0} aprobados / {1} fallidos (escenarios)' -f $s.scenariosPassed, $s.scenariosfailed
+        } catch { Write-Verbose 'no se pudo leer el resumen karate' }
+    }
+    $html = Join-Path $dir 'build/karate-reports/karate-summary.html'
+    if ((Test-Path $html) -and ((Get-Item $html).LastWriteTime -ge $startTime)) { $r.Report = Get-FileUrl $html }
+}
+
+# Registra el resultado de la suite web (cuenta casos de SERENITY-JUNIT-*.xml).
+function Complete-Web([int]$rc, [int]$seconds) {
+    $dir = Join-Path $WorkDir $WebRepo
     $r = $res.web
     $r.Rc = $rc
-    $r.Time = '{0} s' -f [int]$sw.Elapsed.TotalSeconds
+    $r.Time = '{0} s' -f $seconds
     if ($rc -eq 0) { $r.Result = 'APROBADA' } else { $r.Result = 'FALLIDA' }
     $files = Get-ChildItem -Path (Join-Path $dir 'target/site/serenity') -Filter 'SERENITY-JUNIT-*.xml' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $startTime }
     if ($files) {
@@ -344,10 +464,113 @@ function Invoke-Web {
                 $e += [int]$x.testsuite.errors; $sk += [int]$x.testsuite.skipped
             } catch { Write-Verbose 'xml ilegible' }
         }
-        $r.Detail = '{0} aprobados / {1} fallidos' -f ($t - $f - $e - $sk), ($f + $e)
+        $r.Detail = '{0} aprobados / {1} fallidos (casos)' -f ($t - $f - $e - $sk), ($f + $e)
     }
     $html = Join-Path $dir 'target/site/serenity/index.html'
     if ((Test-Path $html) -and ((Get-Item $html).LastWriteTime -ge $startTime)) { $r.Report = Get-FileUrl $html }
+}
+
+function Invoke-Api {
+    $dir = Join-Path $WorkDir $ApiRepo
+    Write-Host ''; Write-Host "=== Suite API (Karate) - ambiente $EnvName ==="
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $rc = Invoke-Gradle $dir (Get-ApiArgs)
+    $sw.Stop()
+    Complete-Api $rc ([int]$sw.Elapsed.TotalSeconds)
+}
+
+function Invoke-Web {
+    $dir = Join-Path $WorkDir $WebRepo
+    Write-Host ''; Write-Host '=== Suite Web (Serenity + Screenplay) ==='
+    $a = Get-WebArgs
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $rc = Invoke-Gradle $dir $a
+    $sw.Stop()
+    Complete-Web $rc ([int]$sw.Elapsed.TotalSeconds)
+}
+
+# ---- Ejecucion simultanea (API y web a la vez, cada una con su log) ----
+function ConvertTo-ArgLine([string[]]$items) {
+    $parts = @()
+    foreach ($it in $items) {
+        if ($it -match '[\s"]') { $parts += ('"' + ($it -replace '"', '\"') + '"') } else { $parts += $it }
+    }
+    return ($parts -join ' ')
+}
+
+# Lanza gradlew en segundo plano (en Windows via cmd.exe /c) con stdout y stderr en archivos distintos.
+function Start-SuiteProcess([string]$dir, [string[]]$gradleArgs, [string]$log) {
+    $argLine = ConvertTo-ArgLine $gradleArgs
+    if ($onWindows) {
+        $file = 'cmd.exe'
+        $line = '/c ""' + (Join-Path $dir 'gradlew.bat') + '" ' + $argLine + '"'
+    } else {
+        $file = 'sh'
+        $line = '"' + (Join-Path $dir 'gradlew') + '" ' + $argLine
+    }
+    $p = Start-Process -FilePath $file -ArgumentList $line -WorkingDirectory $dir -NoNewWindow -PassThru `
+        -RedirectStandardOutput $log -RedirectStandardError ($log + '.err')
+    # En Windows PowerShell 5.1 ExitCode queda vacio si no se accede a Handle tras iniciar el proceso.
+    $null = $p.Handle
+    return $p
+}
+
+# Agrega el contenido de stderr al log principal y borra el archivo temporal.
+function Merge-ErrLog([string]$log) {
+    $err = $log + '.err'
+    if (-not (Test-Path -LiteralPath $err)) { return }
+    try {
+        $bytes = [IO.File]::ReadAllBytes($err)
+        if ($bytes.Length -gt 0) {
+            $fs = [IO.File]::Open($log, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+            try { $fs.Write($bytes, 0, $bytes.Length) } finally { $fs.Close() }
+        }
+        Remove-Item -LiteralPath $err -Force -ErrorAction SilentlyContinue
+    } catch { Write-Verbose 'no se pudo unir stderr al log' }
+}
+
+function Invoke-Concurrent {
+    New-Item -ItemType Directory -Force -Path $LogsDir | Out-Null
+    $apiLog = Join-Path $LogsDir 'api.log'
+    $webLog = Join-Path $LogsDir 'web.log'
+    Write-Host ''
+    Write-Host "=== Ejecucion en paralelo: API (Karate, $ThreadsChoice hilos) y Web (Serenity, $ThreadsChoice navegadores) a la vez ==="
+    $apiArgs = Get-ApiArgs
+    $webArgs = Get-WebArgs
+    $swApi = [Diagnostics.Stopwatch]::StartNew()
+    $apiProc = Start-SuiteProcess (Join-Path $WorkDir $ApiRepo) $apiArgs $apiLog
+    $swWeb = [Diagnostics.Stopwatch]::StartNew()
+    $webProc = Start-SuiteProcess (Join-Path $WorkDir $WebRepo) $webArgs $webLog
+    Write-Host "En curso: suite API  -> $apiLog"
+    Write-Host "En curso: suite Web  -> $webLog"
+    $apiDone = $false; $webDone = $false
+    $last = $total.Elapsed.TotalSeconds
+    while (-not ($apiDone -and $webDone)) {
+        Start-Sleep -Seconds 1
+        if (-not $apiDone -and $apiProc.HasExited) {
+            $apiDone = $true
+            $apiProc.WaitForExit()
+            $swApi.Stop()
+            Merge-ErrLog $apiLog
+            Complete-Api ([int]$apiProc.ExitCode) ([int]$swApi.Elapsed.TotalSeconds)
+            Write-Host ('  Suite API terminada: {0} ({1})' -f $res.api.Result, $res.api.Time)
+        }
+        if (-not $webDone -and $webProc.HasExited) {
+            $webDone = $true
+            $webProc.WaitForExit()
+            $swWeb.Stop()
+            Merge-ErrLog $webLog
+            Complete-Web ([int]$webProc.ExitCode) ([int]$swWeb.Elapsed.TotalSeconds)
+            Write-Host ('  Suite Web terminada: {0} ({1})' -f $res.web.Result, $res.web.Time)
+        }
+        if (($total.Elapsed.TotalSeconds - $last) -ge 20 -and -not ($apiDone -and $webDone)) {
+            $last = $total.Elapsed.TotalSeconds
+            $pend = @()
+            if (-not $apiDone) { $pend += 'API' }
+            if (-not $webDone) { $pend += 'Web' }
+            Write-Host ('  Siguen en curso: {0} ({1} s)' -f ($pend -join ' '), [int]$total.Elapsed.TotalSeconds)
+        }
+    }
 }
 
 function Open-Report([string]$url) {
@@ -373,18 +596,22 @@ if (-not $SoloApi) {
 
 if (-not (Resolve-Java)) { [Console]::Error.WriteLine('Error: no se pudo obtener Amazon Corretto 21.'); exit 1 }
 
-if (-not $SoloWeb) {
-    if ($res.api.Rc -eq 0 -and (Test-Path (Join-Path $WorkDir $ApiRepo))) { Invoke-Api } else { $res.api.Rc = 1 }
-}
-if (-not $SoloApi) {
-    if ($res.web.Rc -eq 0 -and (Test-Path (Join-Path $WorkDir $WebRepo))) { Invoke-Web } else { $res.web.Rc = 1 }
+$apiOk = (-not $SoloWeb) -and ($res.api.Rc -eq 0) -and (Test-Path (Join-Path $WorkDir $ApiRepo))
+$webOk = (-not $SoloApi) -and ($res.web.Rc -eq 0) -and (Test-Path (Join-Path $WorkDir $WebRepo))
+if (-not $SoloWeb -and -not $apiOk) { $res.api.Rc = 1 }
+if (-not $SoloApi -and -not $webOk) { $res.web.Rc = 1 }
+if ($Concurrent -and $apiOk -and $webOk) {
+    Invoke-Concurrent
+} else {
+    if ($apiOk) { Invoke-Api }
+    if ($webOk) { Invoke-Web }
 }
 $total.Stop()
 
 Write-Host ''
 Write-Host '================ RESUMEN ================'
-$fmt = '{0,-6} | {1,-13} | {2,-26} | {3,-8} | {4}'
-Write-Host ($fmt -f 'Suite', 'Resultado', 'Aprobados/Fallidos', 'Tiempo', 'Reporte')
+$fmt = '{0,-6} | {1,-13} | {2,-38} | {3,-8} | {4}'
+Write-Host ($fmt -f 'Suite', 'Resultado', 'Aprobados/Fallidos (unidad)', 'Tiempo', 'Reporte')
 $fail = 0
 if (-not $SoloWeb) {
     $r = $res.api
@@ -397,6 +624,18 @@ if (-not $SoloApi) {
     if ($r.Rc -ne 0) { $fail = 1 }
 }
 Write-Host ('Tiempo total: {0} s' -f [int]$total.Elapsed.TotalSeconds)
+if ($Concurrent -and (Test-Path (Join-Path $LogsDir 'api.log'))) {
+    Write-Host 'Logs de la ejecucion en paralelo:'
+    Write-Host ('  API: ' + (Join-Path $LogsDir 'api.log'))
+    Write-Host ('  Web: ' + (Join-Path $LogsDir 'web.log'))
+    foreach ($k in @('api', 'web')) {
+        if ($res[$k].Result -eq 'FALLIDA') {
+            Write-Host ''
+            Write-Host "--- Ultimas lineas de logs\$k.log ---"
+            Get-Content -LiteralPath (Join-Path $LogsDir "$k.log") -Tail 15 | Out-Host
+        }
+    }
+}
 
 if (-not $NoOpen) {
     if (-not $SoloWeb) { Open-Report $res.api.Report }

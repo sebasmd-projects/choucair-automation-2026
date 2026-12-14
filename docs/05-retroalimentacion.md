@@ -4,12 +4,13 @@
 
 | Requisito del reto | Estado | Evidencia |
 |---|---|---|
-| Web: mínimo 2 flujos E2E con Screenplay + Serenity BDD | ✅ 3 features, 11 escenarios / 17 casos en verde | [`choucair-web-screenplay`](https://github.com/sebasmd-projects/choucair-web-screenplay), `docs/evidencias/` y reporte Serenity |
+| Web: mínimo 2 flujos E2E con Screenplay + Serenity BDD | ✅ 4 features, 16 escenarios / 34 casos (incluye seguridad) | [`choucair-web-screenplay`](https://github.com/sebasmd-projects/choucair-web-screenplay), `docs/evidencias/` y reporte Serenity |
 | Separación Tasks / Questions / Actors, localizadores, datos de prueba | ✅ | Paquetes `tasks`, `questions`, `userinterfaces`, `models`, `utils`; `id` / `data-test`; esquemas y tablas Gherkin |
-| API con Karate: GET, POST, PUT/PATCH, DELETE | ✅ 6 features, 33 escenarios en verde (ambientes `dev` y `qa`) | [`choucair-api-karate`](https://github.com/sebasmd-projects/choucair-api-karate), reporte Karate |
+| API con Karate: GET, POST, PUT/PATCH, DELETE | ✅ 72 escenarios: 33 funcionales + 39 de seguridad (ambientes `dev` y `qa`) | [`choucair-api-karate`](https://github.com/sebasmd-projects/choucair-api-karate), reporte Karate |
 | Validación de status, schema, datos y datos dinámicos | ✅ | Schemas JSON, `bookingid` generado y encadenado, datos con Datafaker |
 | 2 repositorios independientes en GitHub con README | ✅ | Más este repo índice |
 | Historial de commits claro | ✅ `MAYOR.MENOR.FIX Título: descripción` + CHANGELOG | Autor único: Sebastian Morales |
+| Pruebas de seguridad del login y de la API (tag `@security`) | ✅ Web: `login-security.feature`; API: `auth/auth-security.feature` (39 escenarios de seguridad) | READMEs de cada repo, sección de seguridad |
 | Pipeline que ejecute web y API con reportes | ⚠️ Implementado en **GitHub Actions** (ci.yml por repo + orquestador), **pendiente de ejecución** | Requiere repos públicos (ver 5.4) |
 
 ## 5.2 Qué funcionó bien
@@ -42,6 +43,7 @@
 
 ## 5.5 Mejoras propuestas (siguiente iteración)
 
+- ✅ **Hecho en 1.4.0 (índice) / 1.5.0 (web y API)**: pruebas de seguridad del login (SQLi, XSS, caracteres especiales, unicode, textos largos, control de acceso) y de la API (payloads en `POST /auth`, endpoints protegidos, XSS almacenado como hallazgo documentado), y ejecución en paralelo (`-Dparallel.threads`, `-Dkarate.threads`, `start --paralelo`): la web pasa de ~69 s a ~35 s con 3 hilos y la API de ~28 s a ~14 s con 4 hilos. Guía de comandos para Windows en [`07-ejecucion-por-comandos.md`](07-ejecucion-por-comandos.md).
 - Publicar el reporte Serenity en **GitHub Pages** para tener una URL de evidencia permanente.
 - Matriz de navegadores (Chrome/Firefox/Edge) en el workflow web.
 - Validación de contratos más estricta (JSON Schema draft) y pruebas de rendimiento ligeras con Karate Gatling.

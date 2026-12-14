@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0] Seguridad y paralelo
+- `start.sh` y `start.ps1` hacen preguntas interactivas (headless, paralelo y número de hilos) cuando la sesión es una consola real y no se pasaron los flags; imprimen la línea `Configuración: ...`.
+- Flags nuevos: `--paralelo` (`--parallel`), `--secuencial`, `--hilos N` (`--threads N`) y `--sin-preguntas` (`-y`, `--yes`); en PowerShell también `-Paralelo`, `-Secuencial`, `-Hilos` y `-SinPreguntas`. Hilos validados de 1 a 16 (código de salida 2 si es inválido).
+- Con paralelo, la suite API y la web se ejecutan a la vez, con salida en `logs/api.log` y `logs/web.log` (carpeta ignorada por git); la web recibe `-Dparallel.threads=N` y la API `-Dkarate.threads=N`. En Windows `gradlew.bat` se lanza con `cmd.exe /c` y el código de salida se lee correctamente en Windows PowerShell 5.1.
+- La tabla resumen indica la unidad de cada suite (casos en la web, escenarios en la API) y las rutas de los logs.
+- Nueva guía `docs/07-ejecucion-por-comandos.md` con enfoque Windows: `start.bat` con flags, comandos Gradle en CMD y PowerShell, parámetros, `SAUCE_PASSWORD`, pruebas de seguridad, paralelo, reportes y solución de problemas.
+- README: Windows primero, preguntas del script y cobertura actualizada (web 16 escenarios / 34 casos, API 72 escenarios, con seguridad). `docs/05-retroalimentacion.md` suma las pruebas de seguridad y el paralelo.
+
 ## [1.3.1] Robustez del start
 - `start.sh` y `start.ps1` fuerzan un locale UTF-8 en Linux y macOS cuando el sistema usa POSIX/C; antes Gradle fallaba al borrar reportes con tildes en el nombre.
 - `start.sh` cuenta bien los escenarios fallidos de la web: el atributo `errors` del XML de Serenity no se leía y una suite fallida podía mostrar "0 fallidos".
